@@ -42,7 +42,42 @@ class TripReminderScheduler {
   static final Map<String, DateTime> _lastScheduled = {};
   static String? _lastSignature;
 
+  /// Syncs run one after another: the providers fire several at startup, and a
+  /// cancel pass overlapping a schedule pass would delete fresh reminders.
+  static Future<void> _queue = Future<void>.value();
+
+  /// True when the last [sync] had pings to plan but the OS does not allow
+  /// notifications. Retry once the rider may have changed that.
+  static bool get blockedByPermission => _blockedByPermission;
+  static bool _blockedByPermission = false;
+
   static Future<void> sync(
+    List<SavedJourney> upcoming, {
+    required bool enabled,
+    required int leadMinutes,
+    required bool transferAlerts,
+    required bool arrivalAlert,
+    required bool arrivalAlarmSound,
+    List<TripReminder> extra = const [],
+    Set<String> ownDepartureKeys = const {},
+  }) => _queue = _queue
+      .then(
+        (_) => _sync(
+          upcoming,
+          enabled: enabled,
+          leadMinutes: leadMinutes,
+          transferAlerts: transferAlerts,
+          arrivalAlert: arrivalAlert,
+          arrivalAlarmSound: arrivalAlarmSound,
+          extra: extra,
+          ownDepartureKeys: ownDepartureKeys,
+        ),
+      )
+      .catchError((Object e) {
+        AppLog.log('reminder sync failed ($e)', tag: 'notify');
+      });
+
+  static Future<void> _sync(
     List<SavedJourney> upcoming, {
     required bool enabled,
     required int leadMinutes,
@@ -54,6 +89,7 @@ class TripReminderScheduler {
   }) async {
     // Nothing to schedule from either half → clear everything and stop.
     if (!enabled && !arrivalAlert && extra.isEmpty) {
+      _blockedByPermission = false;
       _lastSignature = null;
       _lastScheduled.clear();
       await NotificationService.cancelReminders();
@@ -84,6 +120,14 @@ class TripReminderScheduler {
         .map((r) => '${r.slot}@${r.when.millisecondsSinceEpoch}:${r.body}')
         .join('|');
     if (signature == _lastSignature) return;
+    // Before the signature is remembered: a rejected plan must be retried.
+    _blockedByPermission =
+        planned.isNotEmpty && !await NotificationService.ensureCanSchedule();
+    if (_blockedByPermission) {
+      _lastSignature = null;
+      AppLog.log('reminders not scheduled: no permission', tag: 'notify');
+      return;
+    }
     _lastSignature = signature;
     _lastScheduled
       ..removeWhere((k, _) => !fired.contains(k))

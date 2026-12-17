@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, visibleForTesting;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -193,7 +194,14 @@ class NotificationService {
   /// Returns whether we may post notifications now (best-effort: the OS APIs
   /// return null on platforms/versions without a runtime prompt, which we treat
   /// as granted). Callers that gate a feature on delivery use this.
-  static Future<bool> _ensurePermission() async {
+  ///
+  /// Callers that overlap share one request: iOS answers a second one with
+  /// "denied" at once while the dialog of the first is still open.
+  static Future<bool> _ensurePermission() => _permissionRequest ??=
+      _requestPermission().whenComplete(() => _permissionRequest = null);
+  static Future<bool>? _permissionRequest;
+
+  static Future<bool> _requestPermission() async {
     try {
       final android = _plugin
           .resolvePlatformSpecificImplementation<
@@ -469,6 +477,15 @@ class NotificationService {
   /// Ask for notification permission; returns whether it's granted (best-effort).
   static Future<bool> requestPermissions() => _ensurePermission();
 
+  /// Whether the OS accepts *scheduled* notifications right now. iOS rejects
+  /// every request made before the rider has answered the permission dialog, so
+  /// ask there first. Android keeps them regardless: always true, no prompt.
+  static Future<bool> ensureCanSchedule() async {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return true;
+    if (!_ready) await init();
+    return _ensurePermission();
+  }
+
   static NotificationDetails _tripDetails() => NotificationDetails(
     android: AndroidNotificationDetails(
       'trip_alerts',
@@ -507,13 +524,14 @@ class NotificationService {
         ),
       ],
     ),
-    // iOS can't loop a notification sound; the critical alarm tone is the
-    // closest equivalent for "wake me before my stop".
+    // iOS can't loop a notification sound. "Critical" needs an entitlement
+    // Apple only grants on request; time-sensitive falls back to a normal
+    // notification when the app lacks the capability.
     iOS: const DarwinNotificationDetails(
-      interruptionLevel: InterruptionLevel.critical,
+      interruptionLevel: InterruptionLevel.timeSensitive,
     ),
     macOS: const DarwinNotificationDetails(
-      interruptionLevel: InterruptionLevel.critical,
+      interruptionLevel: InterruptionLevel.timeSensitive,
     ),
   );
 

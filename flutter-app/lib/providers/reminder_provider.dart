@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/recurring_trips.dart';
@@ -18,6 +19,13 @@ import 'settings_provider.dart';
 /// instead of ringing at the timetable time (#129). The scheduler skips the
 /// OS round-trip when a refresh changed nothing.
 final reminderSchedulerProvider = Provider<void>((ref) {
+  // Notifications switched on in the system settings: plan what was blocked.
+  final lifecycle = AppLifecycleListener(
+    onResume: () {
+      if (TripReminderScheduler.blockedByPermission) ref.invalidateSelf();
+    },
+  );
+  ref.onDispose(lifecycle.dispose);
   final trips = ref.watch(liveTripTrackerProvider.select((s) => s.trips));
   final journeys = [
     for (final saved in ref.watch(libraryProvider).upcomingJourneys)
