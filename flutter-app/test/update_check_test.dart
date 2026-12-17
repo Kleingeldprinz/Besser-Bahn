@@ -1,8 +1,21 @@
 import 'package:besser_bahn/core/constants.dart';
 import 'package:besser_bahn/services/update_check_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('iOS fragt GitHub nie nach einem Update', () async {
+    // The releases hold Android APKs only.
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    expect(UpdateCheckService.supported, isFalse);
+    await UpdateCheckService.check(force: true);
+    expect(UpdateCheckService.available.value, isNull);
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(UpdateCheckService.supported, isTrue);
+  });
+
   group('Versionsvergleich', () {
     test('eine höhere Version ist neuer', () {
       expect(UpdateCheckService.isNewer('2.5.0', '2.4.1'), isTrue);

@@ -72,6 +72,10 @@ class UpdateCheckService {
 
   static bool _running = false;
 
+  /// False on iOS: the releases carry Android APKs only, and an iPhone gets its
+  /// updates from the App Store or TestFlight. The UI hides the settings too.
+  static bool get supported => defaultTargetPlatform != TargetPlatform.iOS;
+
   /// True when this install came from a store that does its own updates.
   static Future<bool> installedFromStore() async {
     try {
@@ -89,7 +93,7 @@ class UpdateCheckService {
   /// and the "skip this version" the rider may have set, for the manual
   /// "Jetzt prüfen" button.
   static Future<void> check({bool force = false}) async {
-    if (_running) return;
+    if (!supported || _running) return;
     _running = true;
     try {
       final prefs = await SharedPreferences.getInstance();

@@ -534,21 +534,23 @@ class SettingsScreen extends ConsumerWidget {
                     'https://github.com/chuk-development/Besser-Bahn',
                   ),
                 ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  secondary: const Icon(Icons.system_update_outlined),
-                  title: Text(tr('Nach Updates suchen')),
-                  subtitle: Text(
-                    tr(
-                      'Fragt einmal am Tag bei GitHub nach einer neueren Version. Es wird nichts über dich übertragen.',
+                if (UpdateCheckService.supported) ...[
+                  const Divider(height: 1),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.system_update_outlined),
+                    title: Text(tr('Nach Updates suchen')),
+                    subtitle: Text(
+                      tr(
+                        'Fragt einmal am Tag bei GitHub nach einer neueren Version. Es wird nichts über dich übertragen.',
+                      ),
                     ),
+                    value: settings.updateCheckEnabled,
+                    onChanged: (v) {
+                      notifier.setUpdateCheckEnabled(v);
+                      if (v) UpdateCheckService.check(force: true);
+                    },
                   ),
-                  value: settings.updateCheckEnabled,
-                  onChanged: (v) {
-                    notifier.setUpdateCheckEnabled(v);
-                    if (v) UpdateCheckService.check(force: true);
-                  },
-                ),
+                ],
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.favorite_outline),
@@ -577,42 +579,44 @@ class SettingsScreen extends ConsumerWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/debug-log'),
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.system_update_outlined),
-                  title: Text(tr('Update-Hinweis jetzt prüfen')),
-                  subtitle: Text(
-                    tr(
-                      'Fragt GitHub sofort. Langes Drücken zeigt den Hinweis mit einer erfundenen Version, um ihn anzusehen.',
+                if (UpdateCheckService.supported) ...[
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.system_update_outlined),
+                    title: Text(tr('Update-Hinweis jetzt prüfen')),
+                    subtitle: Text(
+                      tr(
+                        'Fragt GitHub sofort. Langes Drücken zeigt den Hinweis mit einer erfundenen Version, um ihn anzusehen.',
+                      ),
                     ),
-                  ),
-                  onTap: () async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    await UpdateCheckService.check(force: true);
-                    final info = UpdateCheckService.available.value;
-                    messenger.showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          info == null
-                              ? tr(
-                                  'Kein Update: {version} ist die neueste Version.',
-                                  {'version': AppConstants.appVersion},
-                                )
-                              : tr('Version {version} verfügbar.', {
-                                  'version': info.latestVersion,
-                                }),
+                    onTap: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      await UpdateCheckService.check(force: true);
+                      final info = UpdateCheckService.available.value;
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            info == null
+                                ? tr(
+                                    'Kein Update: {version} ist die neueste Version.',
+                                    {'version': AppConstants.appVersion},
+                                  )
+                                : tr('Version {version} verfügbar.', {
+                                    'version': info.latestVersion,
+                                  }),
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                  onLongPress: () =>
-                      UpdateCheckService.available.value = UpdateInfo(
-                        currentVersion: AppConstants.appVersion,
-                        latestVersion: '${AppConstants.appVersion} (Test)',
-                        releasePageUrl:
-                            'https://github.com/chuk-development/Besser-Bahn/releases',
-                      ),
-                ),
+                      );
+                    },
+                    onLongPress: () =>
+                        UpdateCheckService.available.value = UpdateInfo(
+                          currentVersion: AppConstants.appVersion,
+                          latestVersion: '${AppConstants.appVersion} (Test)',
+                          releasePageUrl:
+                              'https://github.com/chuk-development/Besser-Bahn/releases',
+                        ),
+                  ),
+                ],
               ],
             ),
           ),
