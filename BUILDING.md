@@ -65,6 +65,16 @@ The equivalent IzzyOnDroid recipe step is:
 - sed -i -e 's/-Wl,/-Wl,--build-id=none,/' ${PUB_CACHE}/hosted/*/jni-*/src/CMakeLists.txt
 ```
 
+## iOS
+
+`flutter-app/scripts/ios-release.sh` does the whole run on branch
+`feat/ios-design`: merge `upstream/main`, check the Flutter pin, analyze and
+test, build the IPA with the next build number, ask, upload to App Store Connect.
+It sets the own bundle ID only for the build and restores the project afterwards.
+`--no-upload` only builds; `--help` lists the options. The last build number is
+kept in the clone's git config (`besserbahn.iosbuildnumber`), so on a new clone
+pass `--build-number` once. It never pushes.
+
 ## Continuous integration
 
 `.github/workflows/flutter-ci.yml` runs `flutter analyze` and `flutter test` on
