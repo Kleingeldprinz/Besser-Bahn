@@ -2,7 +2,7 @@ name: besser_bahn
 description: "Die bessere Bahn-App. Privacy-first, für Vielfahrer."
 publish_to: 'none'
 
-version: 2.10.1+37
+version: 2.10.2+37
 
 environment:
   sdk: ^3.11.0
@@ -18,7 +18,9 @@ dependencies:
   http: ^1.6.0
   url_launcher: ^6.3.2
   share_plus: ^13.1.0            # system share sheet for "Reise teilen" links
-  flutter_map: ^8.3.0
+  # 8.3.2 loads tiles while zooming with double tap and drag; 8.3.0 left the map
+  # white there. 8.4 changes the default background and the attribution widgets.
+  flutter_map: '>=8.3.2 <8.4.0'
   latlong2: ^0.9.1
   live_update:
     path: packages/live_update
@@ -35,15 +37,7 @@ dependencies:
   flutter_local_notifications: ^21.0.0  # "Split-Ticket fertig" OS notification
   timezone: ^0.11.0              # tz-aware scheduling for trip reminders
   flutter_timezone: ^5.1.0       # device local time zone for zonedSchedule
-  # Pinned: 10.x is a GPU/flutter_scene beta rewrite that drops sprite support
-  # and rearchitects the layer — not worth the instability for the Karte tab.
-  # The exact pin also underwrites core/tile_cache.dart's `vectorTileFileName`,
-  # which mirrors the package's internal tile-cache key so offline packages (#29)
-  # can prewarm it.
-  vector_map_tiles: 9.0.0-beta.8
-  # Already a transitive dep of vector_map_tiles; declared directly because
-  # core/basemap_style_cache.dart rebuilds a Style from the cached bundle
-  # (ThemeReader/SpriteIndexReader), which vector_map_tiles does not re-export.
+  # Draws the vector basemap's tiles; core/basemap_tiles.dart does the rest.
   vector_tile_renderer: ^6.1.0
   connectivity_plus: ^7.1.1      # offline detection → offline banner / cached-data mode
   webview_flutter: ^4.14.1       # render DB's official Handyticket HTML offline

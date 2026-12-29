@@ -45,8 +45,13 @@ class BackupService {
     'exitAlarmEnabled',
     'plainLanguage',
     'liveChipStops',
+    'boardingReminder',
+    'arrivalNotice',
+    'liveAlerts',
+    'liveUpdateEnabled',
     'trwlAutoCheckin',
     'trwlVisibility',
+    'themeMode',
   ];
 
   bool _isBackedUp(String key) =>

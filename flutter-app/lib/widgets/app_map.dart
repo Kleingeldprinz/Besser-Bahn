@@ -14,7 +14,7 @@ import '../theme/app_colors.dart';
 /// same doing: the cached outdoor base tiles, an optional bahnhof.de indoor
 /// floor layer, a metric scale bar, and the attribution. Each screen just
 /// passes its own [children] (route/train/POI/locate layers) on top.
-class AppMap extends StatelessWidget {
+class AppMap extends StatefulWidget {
   final MapController? controller;
   final LatLng? initialCenter;
   final double initialZoom;
@@ -62,22 +62,70 @@ class AppMap extends StatelessWidget {
   });
 
   @override
+  State<AppMap> createState() => _AppMapState();
+}
+
+class _AppMapState extends State<AppMap> {
+  /// Where the map starts once [AppMap.initialCameraFit] is worked out.
+  ({LatLng center, double zoom})? _start;
+
+  /// The camera [AppMap.initialCameraFit] gives in a map of [size].
+  ///
+  /// flutter_map applies a fit only after the first frame. That frame shows the
+  /// default camera, zoom 17 somewhere in Germany: it requested a screenful of
+  /// tiles nobody ever sees, basemap and floor plan, and the jump to the real
+  /// view then sent the floor plan layer through every zoom 14 tile of the
+  /// route.
+  ({LatLng center, double zoom})? _fitted(Size size) {
+    final fit = widget.initialCameraFit;
+    if (fit == null || size.isEmpty || !size.isFinite) return null;
+    final camera = fit.fit(
+      MapCamera(
+        crs: const Epsg3857(),
+        center: const LatLng(51.1657, 10.4515),
+        zoom: widget.initialZoom,
+        rotation: 0,
+        nonRotatedSize: size,
+        minZoom: widget.minZoom,
+        maxZoom: widget.maxZoom,
+      ),
+    );
+    return (
+      center: camera.center,
+      zoom: camera.zoom.clamp(widget.minZoom, widget.maxZoom),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final showIndoor = indoorLevel != null && indoorLevel!.isNotEmpty;
+    if (widget.initialCameraFit == null) return _map(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _start ??= _fitted(constraints.biggest);
+        return _start == null ? const SizedBox.shrink() : _map(context);
+      },
+    );
+  }
+
+  Widget _map(BuildContext context) {
+    final indoorLevel = widget.indoorLevel;
+    final showIndoor = indoorLevel != null && indoorLevel.isNotEmpty;
     return FlutterMap(
-      mapController: controller,
+      mapController: widget.controller,
       options: MapOptions(
-        initialCenter: initialCenter ?? const LatLng(51.1657, 10.4515),
-        initialZoom: initialZoom,
-        minZoom: minZoom,
-        maxZoom: maxZoom,
-        initialCameraFit: initialCameraFit,
-        onTap: onTap,
-        onPositionChanged: onPositionChanged,
+        initialCenter:
+            _start?.center ??
+            widget.initialCenter ??
+            const LatLng(51.1657, 10.4515),
+        initialZoom: _start?.zoom ?? widget.initialZoom,
+        minZoom: widget.minZoom,
+        maxZoom: widget.maxZoom,
+        onTap: widget.onTap,
+        onPositionChanged: widget.onPositionChanged,
         interactionOptions: InteractionOptions(
-          flags: !interactive
+          flags: !widget.interactive
               ? InteractiveFlag.none
-              : (allowRotation
+              : (widget.allowRotation
                     ? InteractiveFlag.all
                     : InteractiveFlag.all & ~InteractiveFlag.rotate),
         ),
@@ -96,9 +144,9 @@ class AppMap extends StatelessWidget {
             valueListenable: AppLog.tilesPaused,
             builder: (_, paused, child) => paused
                 ? const SizedBox.shrink()
-                : _IndoorLayer(level: indoorLevel!),
+                : _IndoorLayer(level: indoorLevel),
           ),
-        ...children,
+        ...widget.children,
         const Scalebar(
           alignment: Alignment.bottomRight,
           padding: EdgeInsets.only(right: 12, bottom: 20),
@@ -111,7 +159,7 @@ class AppMap extends StatelessWidget {
           attributions: [
             const TextSourceAttribution('© OpenStreetMap'),
             const TextSourceAttribution('© OpenMapTiles'),
-            if (dbAttribution)
+            if (widget.dbAttribution)
               TextSourceAttribution(tr('Bahnhofsplan © DB InfraGO')),
           ],
         ),
@@ -119,17 +167,6 @@ class AppMap extends StatelessWidget {
     );
   }
 }
-
-/// Tile updates for a layer that only exists from [minZoom] on: camera moves
-/// below it never reach the layer, so it creates no tiles for them.
-@visibleForTesting
-TileUpdateTransformer indoorTileUpdates(double minZoom) =>
-    TileUpdateTransformer.fromHandlers(
-      handleData: (event, sink) {
-        if (event.wasTriggeredByTap() || event.zoom < minZoom) return;
-        sink.add(event);
-      },
-    );
 
 /// The bahnhof.de floor plan, only from [_IndoorLayer.minZoom] on.
 ///
@@ -145,7 +182,7 @@ TileUpdateTransformer indoorTileUpdates(double minZoom) =>
 ///
 /// Three guards, all needed: the layer is not in the tree below [minZoom]
 /// (cheap overview), its tile provider asks the LIVE camera for every single
-/// tile and serves a blank one while zoomed out, and [indoorTileUpdates] drops
+/// tile and serves a blank one while zoomed out, and [settledTileUpdates] drops
 /// camera moves below [minZoom]. Blank tiles alone are not enough: flutter_map
 /// still creates one object per tile, and removing n of them is O(n²). A whole
 /// ICE run on a tall phone is tens of thousands, which froze the app.
@@ -191,7 +228,7 @@ class _IndoorLayerState extends State<_IndoorLayer> {
       maxNativeZoom: 18,
       maxZoom: 20,
       tileProvider: _provider,
-      tileUpdateTransformer: indoorTileUpdates(_IndoorLayer.minZoom),
+      tileUpdateTransformer: settledTileUpdates(minZoom: _IndoorLayer.minZoom),
       userAgentPackageName: 'de.chuk.besserebahn',
       errorTileCallback: (_, _, _) {},
     );
